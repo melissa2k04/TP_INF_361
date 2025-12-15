@@ -1,0 +1,77 @@
+---
+- name: Création et configuration des utilisateurs INF 361
+  hosts: servers
+  become: true
+  vars:
+    group_name: students-inf-361
+    disk_quota: 15G
+
+  tasks:
+
+    - name: Créer le groupe principal
+      group:
+        name: "{{ group_name }}"
+        state: present
+
+    - name: Créer les utilisateurs
+      user:
+        name: "{{ item.username }}"
+        comment: "{{ item.fullname }} | {{ item.phone }} | {{ item.email }}"
+        shell: "{{ item.shell | default('/bin/bash') }}"
+        groups: "{{ group_name }},sudo"
+        append: yes
+        password: "{{ item.password | password_hash('sha512') }}"
+        state: present
+        create_home: yes
+      loop: "{{ users }}"
+
+    - name: Forcer le changement de mot de passe à la première connexion
+      command: chage -d 0 {{ item.username }}
+      loop: "{{ users }}"
+
+    - name: Créer le message de bienvenue
+      copy:
+        dest: "/home/{{ item.username }}/WELCOME.txt"
+        content: "Bienvenue {{ item.fullname }} sur le serveur INF 361"
+        owner: "{{ item.username }}"
+        group: "{{ item.username }}"
+        mode: '0644'
+      loop: "{{ users }}"
+
+    - name: Afficher le message de bienvenue à la connexion
+      lineinfile:
+        path: "/home/{{ item.username }}/.bashrc"
+        line: "cat ~/WELCOME.txt"
+        create: yes
+      loop: "{{ users }}"
+
+    - name: Appliquer les quotas disque (15 Go)
+      command: setquota -u {{ item.username }} 15728640 15728640 0 0 /
+      loop: "{{ users }}"
+
+    - name: Envoyer un email de bienvenue
+      mail:
+        host: localhost
+        port: 25
+        to: "{{ item.email }}"
+        subject: "Accès au serveur INF 361"
+        body: |
+          Bonjour {{ item.fullname }},
+
+          Votre compte a été créé avec succès.
+
+          Informations de connexion :
+          - Adresse IP du serveur : {{ ansible_host }}
+          - Port SSH : 22
+          - Nom d’utilisateur : {{ item.username }}
+          - Mot de passe initial : {{ item.password }}
+
+          Connexion SSH :
+          ssh {{ item.username }}@{{ ansible_host }}
+
+          Ajout de votre clé SSH :
+          ssh-copy-id {{ item.username }}@{{ ansible_host }}
+
+          Cordialement,
+          Administration Système
+      loop: "{{ users }}"

@@ -1,0 +1,7 @@
+users:
+  - username: jdupont
+    password: Pass123
+    fullname: Jean Dupont
+    phone: 699000111
+    email: jdupont@mail.com
+    shell: /bin/bash
